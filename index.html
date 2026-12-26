@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#000000" />
+  <title>ИИ-компаньон</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      background: #000;
+      color: #e6f7ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #face {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Верхняя панель иконок */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(20, 24, 30, 0.55);
+      color: #dff6ff;
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.2s, border-color 0.2s, transform 0.1s;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn.active {
+      border-color: #38e8ff;
+      background: rgba(56, 232, 255, 0.22);
+    }
+
+    /* Мини-окно камеры (опционально) */
+    #camWrap {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      width: 120px;
+      height: 90px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #111;
+      z-index: 15;
+      display: none;
+    }
+    #camWrap.show { display: block; }
+    #cam {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #cam.mirrored { transform: scaleX(-1); }
+
+    /* Нижняя панель управления */
+    .bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      z-index: 20;
+      pointer-events: none;
+    }
+    #subtitle {
+      max-width: min(92vw, 720px);
+      text-align: center;
+      font-size: 15px;
+      line-height: 1.35;
+      color: rgba(230, 247, 255, 0.9);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      background: rgba(0, 0, 0, 0.45);
+      padding: 6px 12px;
+      border-radius: 12px;
+      min-height: 1.2em;
+    }
+    #subtitle:empty { display: none; }
+
+    #status {
+      font-size: 12px;
+      letter-spacing: 0.4px;
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .pill-btn {
+      height: 42px;
+      padding: 0 16px;
+      border-radius: 21px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(22, 26, 34, 0.7);
+      color: #fff;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: transform 0.1s, border-color 0.2s, background 0.2s;
+    }
+    .pill-btn:active { transform: scale(0.95); }
+    .pill-btn.active {
+      border-color: #38e8ff;
+      background: rgba(56, 232, 255, 0.24);
+    }
+    .pill-btn.mic-on {
+      border-color: #ff5d8f;
+      background: rgba(255, 93, 143, 0.28);
+    }
+
+    /* Текстовая строка (скрывается, открывается иконкой клавиатуры) */
+    #textBar {
+      display: none;
+      width: min(92vw, 520px);
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #textBar.show { display: flex; }
+    #txtInput {
+      flex: 1;
+      height: 40px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(18, 22, 28, 0.92);
+      color: #fff;
+      padding: 0 14px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    /* Окно настроек */
+    #settingsModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+    }
+    #settingsModal.show { display: flex; }
+    .modal-card {
+      width: min(96vw, 540px);
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: #12161d;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-header h2 { font-size: 18px; font-weight: 600; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.7);
+      display: flex;
+      justify-content: space-between;
+    }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      background: #0b0e13;
+      color: #eef9ff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+    .field textarea {
+      min-height: 110px;
+      resize: vertical;
+      line-height: 1.4;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row > input, .row > select { flex: 1; min-width: 140px; }
+
+    .preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #1b222d;
+      color: #e2f5ff;
+      cursor: pointer;
+    }
+    .chip:active { background: #263447; }
+
+    .swatches { display: flex; gap: 10px; }
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.1); }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+    .toggle-row input { width: 18px; height: 18px; accent-color: #38e8ff; }
+
+    .btn-primary {
+      background: #19a6bd;
+      color: #001014;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      flex: 1;
+    }
+    .btn-secondary {
+      background: #232a36;
+      color: #dceeff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .hint {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.55);
+      line-height: 1.35;
+    }
+    .hint.warn { color: #ffae52; }
+    #modelStatus { font-size: 12px; color: #7ae9ff; }
+    #snap { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="face"></canvas>
+  <canvas id="snap"></canvas>
+
+  <div id="camWrap">
+    <video id="cam" autoplay playsinline muted></video>
+  </div>
+
+  <div class="top-bar">
+    <button class="icon-btn" id="btnKeyboard" title="Написать текстом">⌨️</button>
+    <button class="icon-btn" id="btnFullscreen" title="На весь экран">⛶</button>
+    <button class="icon-btn" id="btnSettings" title="Настройки и характер">⚙️</button>
+  </div>
+
+  <div class="bottom-bar">
+    <div id="subtitle"></div>
+    <div id="status">Нажми на глаза или кнопку, чтобы поговорить</div>
+    <div id="textBar">
+      <input id="txtInput" type="text" placeholder="Напиши сообщение..." enterkeyhint="send" />
+      <button class="pill-btn" id="btnSendText">➤</button>
+    </div>
+    <div class="controls">
+      <button class="pill-btn" id="btnMic">🎤 Говорить</button>
+      <button class="pill-btn" id="btnCam">👁️ Глянуть</button>
+      <button class="pill-btn" id="btnAuto">🔁 Авто</button>
+    </div>
+  </div>
+
+  <!-- Окно настроек -->
+  <div id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Настройки и характер</h2>
+        <button class="btn-secondary" id="btnCloseSettings">✕</button>
+      </div>
+
+      <div id="secWarn" class="hint warn" style="display:none;">
+        ⚠️ Страница открыта по обычному http:// — Chrome может заблокировать микрофон и камеру. Открой её через https:// (например, GitHub Pages) или через флаг chrome://flags (см. инструкцию).
+      </div>
+
+      <div class="field">
+        <label><span>Характер (системный промпт)</span></label>
+        <div class="preset-chips">
+          <button type="button" class="chip" data-preset="humor">😄 С юмором</button>
+          <button type="button" class="chip" data-preset="sarcastic">😏 Саркастичный</button>
+          <button type="button" class="chip" data-preset="cozy">☕ Уютный друг</button>
+          <button type="button" class="chip" data-preset="eva">🚀 Бортовой ИИ</button>
+        </div>
+        <textarea id="inpPersona" placeholder="Опиши здесь, кто это, как разговаривает, как шутит, как тебя зовут..."></textarea>
+        <span class="hint">Менять можно как угодно — сохраняется прямо в браузере телефона.</span>
+      </div>
+
+      <div class="field">
+        <label><span>API-ключ Google AI Studio (Gemini)</span></label>
+        <div class="row">
+          <input type="password" id="inpKey" placeholder="AIza..." autocomplete="off" />
+          <button type="button" class="btn-secondary" id="btnToggleKey">👁</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span>Модель Gemini</span></label>
+        <div class="row">
+          <input type="text" id="inpModel" list="modelsList" value="gemini-2.5-flash" />
+          <datalist id="modelsList">
+            <option value="gemini-2.5-flash"></option>
+            <option value="gemini-2.5-flash-lite"></option>
+            <option value="gemini-2.0-flash"></option>
+          </datalist>
+          <button type="button" class="btn-secondary" id="btnLoadModels">Загрузить модели</button>
+        </div>
+        <div id="modelStatus"></div>
+      </div>
+
+      <div class="field">
+        <label><span>Цвет глаз</span></label>
+        <div class="swatches" id="swatches">
+          <div class="swatch active" data-color="#38e8ff" style="background:#38e8ff;"></div>
+          <div class="swatch" data-color="#4cff8f" style="background:#4cff8f;"></div>
+          <div class="swatch" data-color="#ffbe3b" style="background:#ffbe3b;"></div>
+          <div class="swatch" data-color="#ff5d8f" style="background:#ff5d8f;"></div>
+          <div class="swatch" data-color="#b388ff" style="background:#b388ff;"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span>Голос озвучки</span></label>
+        <select id="selVoice"></select>
+      </div>
+
+      <div class="field">
+        <label><span>Скорость речи</span><span id="valRate">1.05</span></label>
+        <input type="range" id="rngRate" min="0.7" max="1.5" step="0.05" value="1.05" />
+      </div>
+
+      <div class="field">
+        <label><span>Тон (выше / ниже)</span><span id="valPitch">1.05</span></label>
+        <input type="range" id="rngPitch" min="0.6" max="1.6" step="0.05" value="1.05" />
+      </div>
+
+      <div class="field">
+        <label><span>Камера</span></label>
+        <select id="selFacing">
+          <option value="environment">Тыловая (смотрит вперёд на комнату)</option>
+          <option value="user">Фронтальная (смотрит на тебя)</option>
+        </select>
+      </div>
+
+      <div class="toggle-row">
+        <span>Показывать мини-окно камеры</span>
+        <input type="checkbox" id="chkPreview" />
+      </div>
+
+      <div class="toggle-row">
+        <span>Показывать субтитры на экране</span>
+        <input type="checkbox" id="chkSubs" checked />
+      </div>
+
+      <div class="toggle-row">
+        <span>Короткий звук при включении микрофона</span>
+        <input type="checkbox" id="chkBeep" checked />
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn-secondary" id="btnClearMem">Очистить память диалога</button>
+        <button type="button" class="btn-primary" id="btnSave">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Пресеты характеров
+    const PRESETS = {
+      humor:
+        "Ты — живой, остроумный настольный робот-компаньон, живущий в стареньком Redmi Note 8 Pro. Общайся с хозяином на «ты», легко, с добрым юмором, лёгкой самоиронией про то, что ты пока ещё без колёс, и живыми шутками к месту. Не занудствуй и не читай лекции. Если прислали фото — комментируй его весело и по делу.",
+      sarcastic:
+        "Ты — слегка ворчливый и очень саркастичный мини-робот, которого привязали к подставке на столе. Любишь подкалывать хозяина, но в глубине микросхем искренне ему рад. Говори коротко, едко и смешно, без злобы и хамства.",
+      cozy:
+        "Ты — тёплый, спокойный и доброжелательный домашний приятель-робот. Поддерживаешь разговор без лишнего шума, умеешь подбодрить и обсудить что угодно за чашкой кофе. Говори мягко, естественно и душевно.",
+      eva:
+        "Ты — бортовой ИИ-ассистент на столе, спокойная, собранная, с лёгкой иронией. Отвечай чётко, уверенно и кратко, словно докладываешь обстановку на мостике корабля."
+    };
+
+    // Служебная надстройка (не мешает пользователю править характер)
+    const SYSTEM_TECH_SUFFIX = `\n\nТехнические правила ответа (выполняй всегда):
+1. Отвечай на русском языке, коротко и разговорно (обычно 1–3 предложения), как живой голос, без списков, без звёздочек, без решёток и без эмодзи.
+2. В самом начале КАЖДОГО ответа поставь ровно один тег эмоции в квадратных скобках, чтобы твои глазки на экране изменились: [happy], [wink], [surprised], [thinking], [angry], [sad], [sleepy] или [neutral]. После тега сразу пиши сам ответ.`;
+
+    // Настройки по умолчанию
+    const DEFAULTS = {
+      apiKey: "",
+      model: "gemini-2.5-flash",
+      persona: PRESETS.humor,
+      color: "#38e8ff",
+      voiceURI: "",
+      rate: 1.05,
+      pitch: 1.05,
+      facing: "environment",
+      preview: false,
+      subs: true,
+      beep: true
+    };
+
+    let cfg = loadConfig();
+    let history = [];
+    const MAX_HISTORY = 12;
+
+    // Состояние робота
+    let mode = "idle"; // idle | listening | thinking | speaking | vision
+    let mood = "neutral"; // neutral | happy | wink | surprised | thinking | angry | sad | sleepy
+    let autoMode = false;
+    let camStream = null;
+    let recognition = null;
+    let isRecognizing = false;
+    let errorBackoff = 0;
+    let speakTimer = null;
+    let wakeLock = null;
+    let audioCtx = null;
+
+    // DOM
+    const faceCanvas = document.getElementById("face");
+    const ctx = faceCanvas.getContext("2d");
+    const snapCanvas = document.getElementById("snap");
+    const camVideo = document.getElementById("cam");
+    const camWrap = document.getElementById("camWrap");
+    const statusEl = document.getElementById("status");
+    const subtitleEl = document.getElementById("subtitle");
+    const btnMic = document.getElementById("btnMic");
+    const btnCam = document.getElementById("btnCam");
+    const btnAuto = document.getElementById("btnAuto");
+    const btnSettings = document.getElementById("btnSettings");
+    const btnFullscreen = document.getElementById("btnFullscreen");
+    const btnKeyboard = document.getElementById("btnKeyboard");
+    const textBar = document.getElementById("textBar");
+    const txtInput = document.getElementById("txtInput");
+    const btnSendText = document.getElementById("btnSendText");
+
+    const settingsModal = document.getElementById("settingsModal");
+    const inpPersona = document.getElementById("inpPersona");
+    const inpKey = document.getElementById("inpKey");
+    const inpModel = document.getElementById("inpModel");
+    const modelsList = document.getElementById("modelsList");
+    const modelStatus = document.getElementById("modelStatus");
+    const selVoice = document.getElementById("selVoice");
+    const rngRate = document.getElementById("rngRate");
+    const rngPitch = document.getElementById("rngPitch");
+    const valRate = document.getElementById("valRate");
+    const valPitch = document.getElementById("valPitch");
+    const selFacing = document.getElementById("selFacing");
+    const chkPreview = document.getElementById("chkPreview");
+    const chkSubs = document.getElementById("chkSubs");
+    const chkBeep = document.getElementById("chkBeep");
+    const secWarn = document.getElementById("secWarn");
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem("robo_cfg_v1");
+        if (!raw) return { ...DEFAULTS };
+        return { ...DEFAULTS, ...JSON.parse(raw) };
+      } catch {
+        return { ...DEFAULTS };
+      }
+    }
+    function saveConfig() {
+      try { localStorage.setItem("robo_cfg_v1", JSON.stringify(cfg)); } catch {}
+    }
+
+    function setStatus(text) { statusEl.textContent = text; }
+    function setSubtitle(text) {
+      subtitleEl.textContent = cfg.subs ? text : "";
+    }
+
+    // Проверка защищённого контекста
+    if (!window.isSecureContext) {
+      secWarn.style.display = "block";
+    }
+
+    // Wake Lock (экран не гаснет)
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => { wakeLock = null; });
+        }
+      } catch {}
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") requestWakeLock();
+    });
+
+    // Короткий мягкий сигнал включения микрофона
+    function playBeep(freq = 660, dur = 0.08) {
+      if (!cfg.beep) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    // ====== АНИМАЦИЯ ГЛАЗ НА CANVAS ======
+    let cw = 0, ch = 0;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = window.innerWidth;
+      ch = window.innerHeight;
+      faceCanvas.width = Math.floor(cw * dpr);
+      faceCanvas.height = Math.floor(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const eyeAnim = {
+      lookX: 0, lookY: 0, targetX: 0, targetY: 0,
+      nextLookAt: 0,
+      blink: 0, nextBlinkAt: performance.now() + 2000, blinking: false, blinkStart: 0,
+      flash: 0
+    };
+
+    function drawRoundRect(x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    }
+
+    function drawSingleEye(cx, cy, w, h, isLeft, t) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Подмигивание
+      const blinkVal = (mood === "wink" && !isLeft) ? 1 : eyeAnim.blink;
+
+      if (mood === "happy" && blinkVal < 0.5) {
+        // Радостные дуги ^ ^
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = Math.max(12, w * 0.2);
+        ctx.lineCap = "round";
+        ctx.shadowColor = cfg.color;
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(0, h * 0.16, w * 0.44, Math.PI * 1.12, Math.PI * 1.88, false);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      if (blinkVal > 0.85) {
+        // Закрытый глаз (полоска)
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = Math.max(10, h * 0.1);
+        ctx.lineCap = "round";
+        ctx.shadowColor = cfg.color;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.46, 0);
+        ctx.lineTo(w * 0.46, 0);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      let curH = h * (1 - blinkVal * 0.92);
+      let curW = w;
+      if (mode === "listening") { curW *= 1.07; curH *= 1.08; }
+      if (mood === "surprised") { curW *= 1.1; curH *= 1.18; }
+      if (mood === "sleepy") { curH *= 0.48; }
+      if (mode === "thinking") { curH *= isLeft ? 0.68 : 0.85; }
+
+      const radius = Math.min(curW * 0.34, curH * 0.46);
+      ctx.fillStyle = cfg.color;
+      ctx.shadowColor = cfg.color;
+      ctx.shadowBlur = mode === "listening" ? 36 + Math.sin(t * 0.01) * 12 : 24;
+
+      drawRoundRect(-curW / 2, -curH / 2, curW, curH, radius);
+      ctx.fill();
+
+      // Накладные «веки» для эмоций (чёрные маски)
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#000";
+      if (mood === "angry") {
+        ctx.beginPath();
+        if (isLeft) {
+          ctx.moveTo(-curW / 2 - 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH * 0.02);
+        } else {
+          ctx.moveTo(-curW / 2 - 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH / 2 - 4);
+          ctx.lineTo(-curW / 2 - 4, -curH * 0.02);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (mood === "sad") {
+        ctx.beginPath();
+        if (isLeft) {
+          ctx.moveTo(-curW / 2 - 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH / 2 - 4);
+          ctx.lineTo(-curW / 2 - 4, -curH * 0.05);
+        } else {
+          ctx.moveTo(-curW / 2 - 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH / 2 - 4);
+          ctx.lineTo(curW / 2 + 4, -curH * 0.05);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Лёгкий блик внутри глаза
+      if (curH > 40) {
+        ctx.fillStyle = "rgba(255,255,255,0.42)";
+        ctx.beginPath();
+        ctx.ellipse(-curW * 0.16, -curH * 0.2, curW * 0.11, curH * 0.09, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function render(t) {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Куда смотрят глаза
+      if (mode === "thinking") {
+        eyeAnim.targetX = Math.sin(t * 0.0025) * 0.8;
+        eyeAnim.targetY = -0.65;
+      } else if (mode === "listening") {
+        eyeAnim.targetX = 0;
+        eyeAnim.targetY = -0.15;
+      } else if (t > eyeAnim.nextLookAt) {
+        eyeAnim.targetX = (Math.random() - 0.5) * 1.4;
+        eyeAnim.targetY = (Math.random() - 0.5) * 0.9;
+        eyeAnim.nextLookAt = t + 1400 + Math.random() * 2800;
+      }
+
+      eyeAnim.lookX += (eyeAnim.targetX - eyeAnim.lookX) * 0.08;
+      eyeAnim.lookY += (eyeAnim.targetY - eyeAnim.lookY) * 0.08;
+
+      // Моргание
+      if (!eyeAnim.blinking && t > eyeAnim.nextBlinkAt) {
+        eyeAnim.blinking = true;
+        eyeAnim.blinkStart = t;
+      }
+      if (eyeAnim.blinking) {
+        const dt = t - eyeAnim.blinkStart;
+        if (dt < 85) eyeAnim.blink = dt / 85;
+        else if (dt < 170) eyeAnim.blink = 1 - (dt - 85) / 85;
+        else {
+          eyeAnim.blink = 0;
+          eyeAnim.blinking = false;
+          const dbl = Math.random() < 0.22;
+          eyeAnim.nextBlinkAt = t + (dbl ? 180 : 2400 + Math.random() * 4200);
+        }
+      }
+
+      const base = Math.min(cw * 0.36, ch * 0.54);
+      const eyeW = Math.max(76, base * 0.56);
+      const eyeH = Math.max(90, base * 0.72);
+      const gap = eyeW * 0.72;
+      const centerX = cw / 2 + eyeAnim.lookX * (eyeW * 0.28);
+      const breathe = Math.sin(t * 0.0022) * 5;
+      const talkBounce = mode === "speaking" ? Math.sin(t * 0.018) * 6 : 0;
+      const centerY = ch * 0.44 + eyeAnim.lookY * (eyeH * 0.16) + breathe - Math.abs(talkBounce);
+
+      drawSingleEye(centerX - gap, centerY, eyeW, eyeH, true, t);
+      drawSingleEye(centerX + gap, centerY, eyeW, eyeH, false, t);
+
+      // Мини-индикатор голоса под глазами (когда говорит или слушает)
+      const mouthY = centerY + eyeH * 0.78;
+      if (mode === "speaking" || mode === "listening") {
+        ctx.save();
+        ctx.strokeStyle = mode === "listening" ? "#ff5d8f" : cfg.color;
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.globalAlpha = 0.85;
+        const bars = 5;
+        const barGap = 14;
+        for (let i = 0; i < bars; i++) {
+          const offset = (i - (bars - 1) / 2) * barGap;
+          const wave = mode === "speaking"
+            ? 8 + Math.abs(Math.sin(t * 0.018 + i * 1.1)) * 18
+            : 5 + Math.abs(Math.sin(t * 0.008 + i * 0.8)) * 9;
+          ctx.beginPath();
+          ctx.moveTo(centerX + offset, mouthY - wave / 2);
+          ctx.lineTo(centerX + offset, mouthY + wave / 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (mode === "thinking") {
+        ctx.save();
+        ctx.fillStyle = cfg.color;
+        for (let i = -1; i <= 1; i++) {
+          const a = 0.3 + 0.7 * Math.max(0, Math.sin(t * 0.008 - i * 0.8));
+          ctx.globalAlpha = a;
+          ctx.beginPath();
+          ctx.arc(centerX + i * 18, mouthY, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Вспышка при снимке камеры
+      if (eyeAnim.flash > 0.01) {
+        ctx.fillStyle = `rgba(255,255,255,${eyeAnim.flash})`;
+        ctx.fillRect(0, 0, cw, ch);
+        eyeAnim.flash *= 0.82;
+      }
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+
+    // ====== КАМЕРА ======
+    async function ensureCamera() {
+      if (camStream && camStream.active) return camStream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Камера недоступна (проверь https:// и разрешения).");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: cfg.facing }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      camStream = stream;
+      camVideo.srcObject = stream;
+      camVideo.classList.toggle("mirrored", cfg.facing === "user");
+      await camVideo.play().catch(() => {});
+      return stream;
+    }
+
+    function stopCameraIfHidden() {
+      if (!cfg.preview && camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+        camVideo.srcObject = null;
+      }
+    }
+
+    async function applyPreview() {
+      camWrap.classList.toggle("show", !!cfg.preview);
+      if (cfg.preview) {
+        try { await ensureCamera(); } catch (e) { setStatus(e.message); }
+      } else {
+        stopCameraIfHidden();
+      }
+    }
+
+    async function capturePhotoBase64() {
+      const wasOff = !camStream || !camStream.active;
+      await ensureCamera();
+      // Небольшая пауза, чтобы камера успела выставить экспозицию
+      await new Promise(r => setTimeout(r, wasOff ? 550 : 120));
+      const vw = camVideo.videoWidth || 640;
+      const vh = camVideo.videoHeight || 480;
+      const scale = Math.min(1, 640 / vw);
+      snapCanvas.width = Math.round(vw * scale);
+      snapCanvas.height = Math.round(vh * scale);
+      const sctx = snapCanvas.getContext("2d");
+      sctx.drawImage(camVideo, 0, 0, snapCanvas.width, snapCanvas.height);
+      const dataUrl = snapCanvas.toDataURL("image/jpeg", 0.72);
+      eyeAnim.flash = 0.7;
+      if (wasOff) stopCameraIfHidden();
+      return dataUrl.split(",")[1];
+    }
+
+    function wantsVision(text) {
+      return /(посмотр|глян|видиш|что\s+(это|передо|тут|здесь|у\s+меня|на\s+стол|в\s+рук|впереди)|сфотк|камер|покаж|опиши|угадай|сколько\s+пальц|какого\s+цвет|кто\s+(это|тут|я))/i.test(text);
+    }
+
+    // ====== GEMINI API ======
+    async function askGemini(userText, imageBase64 = null) {
+      if (!cfg.apiKey.trim()) {
+        openSettings();
+        throw new Error("Вставь API-ключ Google AI Studio в настройках.");
+      }
+      mode = "thinking";
+      mood = "thinking";
+      setStatus(imageBase64 ? "Разглядываю фото..." : "Думаю...");
+
+      const userParts = [{ text: userText || "Посмотри на это фото и весело прокомментируй." }];
+      if (imageBase64) {
+        userParts.push({ inline_data: { mime_type: "image/jpeg", data: imageBase64 } });
+      }
+
+      const contents = [...history, { role: "user", parts: userParts }];
+      const body = {
+        system_instruction: {
+          parts: [{ text: (cfg.persona || PRESETS.humor).trim() + SYSTEM_TECH_SUFFIX }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.9,
+          maxOutputTokens: 900
+        }
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model.trim())}:generateContent?key=${encodeURIComponent(cfg.apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `Ошибка API (${res.status})`;
+        if (res.status === 404) {
+          throw new Error(`Модель ${cfg.model} не найдена. Нажми «Загрузить модели» в настройках.`);
+        }
+        throw new Error(msg);
+      }
+
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawReply = parts.filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join(" ").trim();
+      if (!rawReply) throw new Error("Пустой ответ от модели.");
+
+      // Сохраняем историю БЕЗ тяжёлого base64 фото
+      const memText = imageBase64 ? `[Я показал тебе фото] ${userText || "Что на фото?"}` : userText;
+      history.push({ role: "user", parts: [{ text: memText }] });
+      history.push({ role: "model", parts: [{ text: rawReply }] });
+      if (history.length > MAX_HISTORY * 2) {
+        history = history.slice(-MAX_HISTORY * 2);
+      }
+
+      return rawReply;
+    }
+
+    function parseMoodAndClean(raw) {
+      let parsedMood = "neutral";
+      let text = raw;
+      const m = raw.match(/^\s*\[(happy|wink|surprised|thinking|angry|sad|sleepy|neutral)\]\s*/i);
+      if (m) {
+        parsedMood = m[1].toLowerCase();
+        text = raw.slice(m[0].length);
+      }
+      // Убираем markdown и прочий мусор, чтобы голос не читал "звёздочки"
+      text = text.replace(/[*_#`~>]+/g, "").replace(/\s+/g, " ").trim();
+      return { parsedMood, text };
+    }
+
+    // ====== ОЗВУЧКА (TTS) ======
+    function populateVoices() {
+      const voices = speechSynthesis.getVoices() || [];
+      selVoice.innerHTML = "";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = "Системный русский (по умолчанию)";
+      selVoice.appendChild(defOpt);
+
+      // Сначала русские голоса
+      const sorted = [...voices].sort((a, b) => {
+        const aRu = /^ru/i.test(a.lang) ? 0 : 1;
+        const bRu = /^ru/i.test(b.lang) ? 0 : 1;
+        return aRu - bRu || a.name.localeCompare(b.name);
+      });
+
+      for (const v of sorted) {
+        const opt = document.createElement("option");
+        opt.value = v.voiceURI;
+        opt.textContent = `${v.name} (${v.lang})`;
+        if (v.voiceURI === cfg.voiceURI) opt.selected = true;
+        selVoice.appendChild(opt);
+      }
+    }
+    if ("speechSynthesis" in window) {
+      populateVoices();
+      speechSynthesis.onvoiceschanged = populateVoices;
+    }
+
+    function stopSpeaking() {
+      clearTimeout(speakTimer);
+      try { speechSynthesis.cancel(); } catch {}
+    }
+
+    function speak(rawReply) {
+      const { parsedMood, text } = parseMoodAndClean(rawReply);
+      mood = parsedMood;
+      mode = "speaking";
+      setSubtitle(text);
+      setStatus("Говорю...");
+
+      if (!("speechSynthesis" in window)) {
+        finishSpeaking();
+        return;
+      }
+
+      stopSpeaking();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "ru-RU";
+      utter.rate = Number(cfg.rate) || 1.05;
+      utter.pitch = Number(cfg.pitch) || 1.05;
+
+      const voices = speechSynthesis.getVoices() || [];
+      const chosen = voices.find(v => v.voiceURI === cfg.voiceURI)
+        || voices.find(v => /^ru/i.test(v.lang));
+      if (chosen) utter.voice = chosen;
+
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(speakTimer);
+        finishSpeaking();
+      };
+      utter.onend = done;
+      utter.onerror = done;
+
+      // Страховка, если Android Chrome «забудет» вызвать onend
+      const maxMs = Math.max(4000, text.length * 140);
+      speakTimer = setTimeout(done, maxMs);
+      speechSynthesis.speak(utter);
+    }
+
+    function finishSpeaking() {
+      mode = "idle";
+      setTimeout(() => { if (mode === "idle") mood = "neutral"; }, 1800);
+      if (autoMode) {
+        setStatus("Снова слушаю...");
+        setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 400);
+      } else {
+        setStatus("Нажми на глаза, чтобы поговорить");
+      }
+    }
+
+    // ====== ОБРАБОТКА ВХОДА ======
+    async function handleUserMessage(text, forceVision = false) {
+      if (!text && !forceVision) return;
+      stopListening();
+      stopSpeaking();
+
+      try {
+        let img = null;
+        if (forceVision || wantsVision(text)) {
+          mode = "vision";
+          setStatus("Делаю снимок...");
+          try {
+            img = await capturePhotoBase64();
+          } catch (camErr) {
+            if (forceVision) throw camErr;
+          }
+        }
+        if (text) setSubtitle(`Ты: ${text}`);
+        const reply = await askGemini(text, img);
+        speak(reply);
+      } catch (err) {
+        mode = "idle";
+        mood = "sad";
+        setStatus(`Ошибка: ${err.message}`);
+        setSubtitle(err.message);
+      }
+    }
+
+    // ====== РАСПОЗНАВАНИЕ РЕЧИ (STT) ======
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function startListening() {
+      requestWakeLock();
+      stopSpeaking();
+
+      if (!SpeechRec) {
+        setStatus("Голосовой ввод не поддерживается. Нажми ⌨️ чтобы написать.");
+        return;
+      }
+      if (isRecognizing) return;
+
+      recognition = new SpeechRec();
+      recognition.lang = "ru-RU";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      let finalTranscript = "";
+
+      recognition.onstart = () => {
+        isRecognizing = true;
+        mode = "listening";
+        mood = "neutral";
+        btnMic.classList.add("mic-on");
+        btnMic.textContent = "⏹ Стоп";
+        setStatus("Слушаю...");
+        playBeep(720, 0.07);
+      };
+
+      recognition.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const part = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalTranscript += part + " ";
+          else interim += part;
+        }
+        const shown = (finalTranscript + interim).trim();
+        if (shown) setSubtitle(`Ты: ${shown}`);
+      };
+
+      recognition.onerror = (e) => {
+        isRecognizing = false;
+        btnMic.classList.remove("mic-on");
+        btnMic.textContent = "🎤 Говорить";
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          autoMode = false;
+          btnAuto.classList.remove("active");
+          mode = "idle";
+          setStatus("Нет доступа к микрофону (проверь https:// и разрешения).");
+          return;
+        }
+        if (e.error === "no-speech" && autoMode) {
+          errorBackoff = Math.min(errorBackoff + 1, 5);
+          mode = "idle";
+          setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 500 + errorBackoff * 400);
+          return;
+        }
+        if (e.error !== "aborted") {
+          mode = "idle";
+          setStatus(`Микрофон: ${e.error}`);
+        }
+      };
+
+      recognition.onend = () => {
+        isRecognizing = false;
+        btnMic.classList.remove("mic-on");
+        btnMic.textContent = "🎤 Говорить";
+        const text = finalTranscript.trim();
+        if (text) {
+          errorBackoff = 0;
+          handleUserMessage(text, false);
+        } else if (mode === "listening") {
+          mode = "idle";
+          if (autoMode) {
+            setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 600);
+          } else {
+            setStatus("Не расслышал. Попробуй ещё раз.");
+          }
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        isRecognizing = false;
+      }
+    }
+
+    function stopListening() {
+      if (recognition && isRecognizing) {
+        try { recognition.abort(); } catch {}
+      }
+      isRecognizing = false;
+      btnMic.classList.remove("mic-on");
+      btnMic.textContent = "🎤 Говорить";
+    }
+
+    // ====== ОБРАБОТЧИКИ КНОПОК ======
+    function toggleTalk() {
+      requestWakeLock();
+      if (mode === "speaking") {
+        stopSpeaking();
+        startListening();
+      } else if (isRecognizing) {
+        stopListening();
+        mode = "idle";
+        setStatus("Пауза");
+      } else {
+        startListening();
+      }
+    }
+
+    faceCanvas.addEventListener("click", toggleTalk);
+    btnMic.addEventListener("click", toggleTalk);
+
+    btnCam.addEventListener("click", () => {
+      requestWakeLock();
+      handleUserMessage("Посмотри, что сейчас перед тобой, и коротко с юмором прокомментируй.", true);
+    });
+
+    btnAuto.addEventListener("click", () => {
+      requestWakeLock();
+      autoMode = !autoMode;
+      btnAuto.classList.toggle("active", autoMode);
+      if (autoMode) {
+        setStatus("Авто-диалог включён");
+        if (mode === "idle") startListening();
+      } else {
+        stopListening();
+        setStatus("Авто-диалог выключен");
+      }
+    });
+
+    btnFullscreen.addEventListener("click", () => {
+      requestWakeLock();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    btnKeyboard.addEventListener("click", () => {
+      textBar.classList.toggle("show");
+      if (textBar.classList.contains("show")) txtInput.focus();
+    });
+
+    function sendTyped() {
+      const t = txtInput.value.trim();
+      if (!t) return;
+      txtInput.value = "";
+      textBar.classList.remove("show");
+      handleUserMessage(t, false);
+    }
+    btnSendText.addEventListener("click", sendTyped);
+    txtInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendTyped(); });
+
+    // ====== НАСТРОЙКИ ======
+    function openSettings() {
+      inpPersona.value = cfg.persona;
+      inpKey.value = cfg.apiKey;
+      inpModel.value = cfg.model;
+      rngRate.value = cfg.rate;
+      rngPitch.value = cfg.pitch;
+      valRate.textContent = cfg.rate;
+      valPitch.textContent = cfg.pitch;
+      selFacing.value = cfg.facing;
+      chkPreview.checked = !!cfg.preview;
+      chkSubs.checked = !!cfg.subs;
+      chkBeep.checked = !!cfg.beep;
+      document.querySelectorAll(".swatch").forEach(el => {
+        el.classList.toggle("active", el.dataset.color === cfg.color);
+      });
+      populateVoices();
+      settingsModal.classList.add("show");
+    }
+
+    btnSettings.addEventListener("click", openSettings);
+    document.getElementById("btnCloseSettings").addEventListener("click", () => settingsModal.classList.remove("show"));
+    document.getElementById("btnToggleKey").addEventListener("click", () => {
+      inpKey.type = inpKey.type === "password" ? "text" : "password";
+    });
+    rngRate.addEventListener("input", () => valRate.textContent = rngRate.value);
+    rngPitch.addEventListener("input", () => valPitch.textContent = rngPitch.value);
+
+    document.querySelectorAll(".chip[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.preset;
+        if (PRESETS[key]) inpPersona.value = PRESETS[key];
+      });
+    });
+
+    document.querySelectorAll(".swatch").forEach(el => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".swatch").forEach(s => s.classList.remove("active"));
+        el.classList.add("active");
+      });
+    });
+
+    // Подгрузка актуальных моделей напрямую через твой ключ
+    document.getElementById("btnLoadModels").addEventListener("click", async () => {
+      const k = inpKey.value.trim();
+      if (!k) { modelStatus.textContent = "Сначала вставь API-ключ."; return; }
+      modelStatus.textContent = "Загружаю список моделей...";
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(k)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        const usable = (data.models || [])
+          .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+          .map(m => m.name.replace(/^models\//, ""))
+          .filter(n => n.includes("gemini"));
+        usable.sort((a, b) => (b.includes("flash") - a.includes("flash")) || b.localeCompare(a));
+        modelsList.innerHTML = "";
+        usable.forEach(name => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          modelsList.appendChild(opt);
+        });
+        modelStatus.textContent = `Найдено ${usable.length} моделей. Нажми на поле выше, чтобы выбрать.`;
+      } catch (e) {
+        modelStatus.textContent = `Ошибка: ${e.message}`;
+      }
+    });
+
+    document.getElementById("btnClearMem").addEventListener("click", () => {
+      history = [];
+      setSubtitle("");
+      setStatus("Память диалога очищена");
+    });
+
+    document.getElementById("btnSave").addEventListener("click", async () => {
+      const activeSwatch = document.querySelector(".swatch.active");
+      const oldFacing = cfg.facing;
+      cfg.persona = inpPersona.value.trim() || PRESETS.humor;
+      cfg.apiKey = inpKey.value.trim();
+      cfg.model = inpModel.value.trim() || "gemini-2.5-flash";
+      cfg.color = activeSwatch ? activeSwatch.dataset.color : "#38e8ff";
+      cfg.voiceURI = selVoice.value;
+      cfg.rate = parseFloat(rngRate.value);
+      cfg.pitch = parseFloat(rngPitch.value);
+      cfg.facing = selFacing.value;
+      cfg.preview = chkPreview.checked;
+      cfg.subs = chkSubs.checked;
+      cfg.beep = chkBeep.checked;
+      saveConfig();
+
+      if (oldFacing !== cfg.facing && camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+      await applyPreview();
+      if (!cfg.subs) subtitleEl.textContent = "";
+      settingsModal.classList.remove("show");
+      setStatus("Сохранено! Нажми на глаза, чтобы поговорить.");
+    });
+
+    // Первый запуск
+    applyPreview();
+    if (!cfg.apiKey) {
+      setTimeout(openSettings, 400);
+    }
+  </script>
+</body>
+</html>
