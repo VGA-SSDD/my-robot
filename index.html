@@ -1003,12 +1003,41 @@ const nowStr = new Date().toLocaleString("ru-RU", {
       speechSynthesis.speak(utter);
     }
 
+// Тайминги авторежима (можно спокойно менять под себя)
+    const AUTO_AFTER_REPLY_MS = 1200;   // пауза после того, как робот договорил (мс)
+    const AUTO_AFTER_SILENCE_MS = 3000; // пауза после тишины перед новой попыткой (мс)
+    const SILENCE_SEND_MS = 1800;       // сколько ждать после последнего слова перед отправкой (мс)
+    const MAX_EMPTY_CYCLES = 3;         // сколько раз подряд слушать тишину, потом пауза
+
+    let restartTimer = null;
+    let silenceTimer = null;
+    let emptyCycles = 0;
+
+    function scheduleAutoRestart(delay, countAsEmpty = false) {
+      clearTimeout(restartTimer);
+      if (!autoMode) return;
+      if (countAsEmpty) {
+        emptyCycles += 1;
+        if (emptyCycles >= MAX_EMPTY_CYCLES) {
+          emptyCycles = 0;
+          autoMode = false;
+          btnAuto.classList.remove("active");
+          mode = "idle";
+          setStatus("Тишина — авторежим на паузе (нажми 🔁 Авто)");
+          return;
+        }
+      }
+      setStatus(countAsEmpty ? "Тишина, скоро попробую снова..." : "Снова слушаю...");
+      restartTimer = setTimeout(() => {
+        if (autoMode && mode === "idle") startListening();
+      }, delay);
+    }
+
     function finishSpeaking() {
       mode = "idle";
       setTimeout(() => { if (mode === "idle") mood = "neutral"; }, 1800);
       if (autoMode) {
-        setStatus("Снова слушаю...");
-        setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 400);
+        scheduleAutoRestart(AUTO_AFTER_REPLY_MS, false);
       } else {
         setStatus("Нажми на глаза, чтобы поговорить");
       }
@@ -1048,6 +1077,8 @@ const nowStr = new Date().toLocaleString("ru-RU", {
     function startListening() {
       requestWakeLock();
       stopSpeaking();
+      clearTimeout(restartTimer);
+      clearTimeout(silenceTimer);
 
       if (!SpeechRec) {
         setStatus("Голосовой ввод не поддерживается. Нажми ⌨️ чтобы написать.");
@@ -1055,70 +1086,108 @@ const nowStr = new Date().toLocaleString("ru-RU", {
       }
       if (isRecognizing) return;
 
-      recognition = new SpeechRec();
-      recognition.lang = "ru-RU";
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
+      const rec = new SpeechRec();
+      recognition = rec;
+      rec.lang = "ru-RU";
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 1;
 
-      let finalTranscript = "";
+      let finalText = "";
+      let lastInterim = "";
 
-      recognition.onstart = () => {
+      rec.onstart = () => {
+        if (rec !== recognition) return;
         isRecognizing = true;
         mode = "listening";
         mood = "neutral";
         btnMic.classList.add("mic-on");
         btnMic.textContent = "⏹ Стоп";
         setStatus("Слушаю...");
-        playBeep(720, 0.07);
+        // В авторежиме свой писк не играем
+        if (!autoMode) playBeep(720, 0.07);
       };
 
-      recognition.onresult = (e) => {
+      rec.onresult = (e) => {
+        if (rec !== recognition) return;
+        let finals = "";
         let interim = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const part = e.results[i][0].transcript;
-          if (e.results[i].isFinal) finalTranscript += part + " ";
-          else interim += part;
+        for (let i = 0; i < e.results.length; i++) {
+          const part = (e.results[i][0]?.transcript || "").trim();
+          if (!part) continue;
+          if (e.results[i].isFinal) {
+            finals = finals
+              ? (part.toLowerCase().startsWith(finals.toLowerCase()) ? part : `${finals} ${part}`)
+              : part;
+          } else {
+            interim = interim ? `${interim} ${part}` : part;
+          }
         }
-        const shown = (finalTranscript + interim).trim();
-        if (shown) setSubtitle(`Ты: ${shown}`);
+        finalText = finals;
+        lastInterim = interim;
+        const shown = [finalText, lastInterim].filter(Boolean).join(" ").trim();
+        if (shown) {
+          emptyCycles = 0;
+          setSubtitle(`Ты: ${shown}`);
+          clearTimeout(silenceTimer);
+          silenceTimer = setTimeout(() => {
+            if (rec !== recognition) return;
+            const spoken = [finalText, lastInterim].filter(Boolean).join(" ").trim();
+            if (spoken) {
+              stopListening();
+              handleUserMessage(spoken, false);
+            }
+          }, SILENCE_SEND_MS);
+        }
       };
 
-      recognition.onerror = (e) => {
+      rec.onerror = (e) => {
+        if (rec !== recognition) return;
+        clearTimeout(silenceTimer);
         isRecognizing = false;
         btnMic.classList.remove("mic-on");
         btnMic.textContent = "🎤 Говорить";
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          recognition = null;
           autoMode = false;
+          emptyCycles = 0;
           btnAuto.classList.remove("active");
           mode = "idle";
           setStatus("Нет доступа к микрофону (проверь https:// и разрешения).");
           return;
         }
-        if (e.error === "no-speech" && autoMode) {
-          errorBackoff = Math.min(errorBackoff + 1, 5);
+        if (e.error === "no-speech") {
+          recognition = null;
           mode = "idle";
-          setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 500 + errorBackoff * 400);
+          if (autoMode) {
+            scheduleAutoRestart(AUTO_AFTER_SILENCE_MS, true);
+          } else {
+            setStatus("Не расслышал. Попробуй ещё раз.");
+          }
           return;
         }
         if (e.error !== "aborted") {
+          recognition = null;
           mode = "idle";
           setStatus(`Микрофон: ${e.error}`);
         }
       };
 
-      recognition.onend = () => {
+      rec.onend = () => {
+        if (rec !== recognition) return;
+        clearTimeout(silenceTimer);
+        recognition = null;
         isRecognizing = false;
         btnMic.classList.remove("mic-on");
         btnMic.textContent = "🎤 Говорить";
-        const text = finalTranscript.trim();
-        if (text) {
-          errorBackoff = 0;
-          handleUserMessage(text, false);
+        const spoken = [finalText, lastInterim].filter(Boolean).join(" ").trim();
+        if (spoken) {
+          emptyCycles = 0;
+          handleUserMessage(spoken, false);
         } else if (mode === "listening") {
           mode = "idle";
           if (autoMode) {
-            setTimeout(() => { if (autoMode && mode === "idle") startListening(); }, 600);
+            scheduleAutoRestart(AUTO_AFTER_SILENCE_MS, true);
           } else {
             setStatus("Не расслышал. Попробуй ещё раз.");
           }
@@ -1126,19 +1195,25 @@ const nowStr = new Date().toLocaleString("ru-RU", {
       };
 
       try {
-        recognition.start();
+        rec.start();
       } catch {
+        recognition = null;
         isRecognizing = false;
+        mode = "idle";
       }
     }
 
     function stopListening() {
-      if (recognition && isRecognizing) {
-        try { recognition.abort(); } catch {}
-      }
+      clearTimeout(silenceTimer);
+      clearTimeout(restartTimer);
+      const old = recognition;
+      recognition = null;
       isRecognizing = false;
       btnMic.classList.remove("mic-on");
       btnMic.textContent = "🎤 Говорить";
+      if (old) {
+        try { old.abort(); } catch {}
+      }
     }
 
     // ====== ОБРАБОТЧИКИ КНОПОК ======
